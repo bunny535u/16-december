@@ -233,6 +233,31 @@ class GeminiService {
     return reply.isNotEmpty;
   }
 
+  Future<List<String>> fetchAvailableModels(String apiKey) async {
+    final cleanKey = apiKey.trim();
+    if (cleanKey.isEmpty) return const [];
+
+    final uri = Uri.parse('$_baseUrl?key=$cleanKey&pageSize=100');
+    final response = await http.get(uri).timeout(const Duration(seconds: 25));
+    if (response.statusCode != 200) return const [];
+
+    final decoded = _safeJsonDecode(response.body);
+    final models = decoded?['models'] as List<dynamic>? ?? [];
+    final out = <String>[];
+    for (final m in models) {
+      final map = m as Map<String, dynamic>;
+      final name = (map['name'] as String? ?? '').replaceFirst('models/', '');
+      final methods = (map['supportedGenerationMethods'] as List<dynamic>? ?? [])
+          .cast<String>();
+      if (name.isNotEmpty &&
+          methods.contains('generateContent') &&
+          name.contains('gemini')) {
+        out.add(name);
+      }
+    }
+    return out;
+  }
+
   Map<String, dynamic>? _safeJsonDecode(String raw) {
     try {
       return jsonDecode(raw) as Map<String, dynamic>;

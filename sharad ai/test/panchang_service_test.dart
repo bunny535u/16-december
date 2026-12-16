@@ -40,6 +40,8 @@ void main() {
       expect(ids, contains('ganesh_aarti'));
       expect(ids, contains('hanuman_chalisa'));
       expect(ids, contains('mahamrityunjaya_gayatri'));
+      expect(AppConstants.defaultChatModel, 'gemini-3.5-flash-lite');
+      expect(AppConstants.availableChatModels, contains('gemini-3.5-flash-lite'));
     });
   });
 }

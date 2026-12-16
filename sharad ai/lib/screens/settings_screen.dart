@@ -23,7 +23,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _apiKeyController;
   bool _obscureKey = true;
   bool _testing = false;
+  bool _loadingModels = false;
   String? _testStatus;
+  List<String> _liveModels = [];
 
   @override
   void initState() {
@@ -35,6 +37,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     _apiKeyController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadLiveModels() async {
+    await widget.settings.setApiKey(_apiKeyController.text);
+    if (!widget.settings.hasApiKey) return;
+
+    setState(() => _loadingModels = true);
+    try {
+      final fetched =
+          await widget.geminiService.fetchAvailableModels(widget.settings.apiKey);
+      if (!mounted) return;
+      setState(() {
+        _liveModels = fetched;
+        _loadingModels = false;
+      });
+      if (fetched.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${fetched.length} लाइव Gemini मॉडल लोड हुए ✅')),
+        );
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingModels = false);
+    }
   }
 
   Future<void> _saveAndTest() async {
@@ -49,9 +74,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         apiKey: widget.settings.apiKey,
         model: widget.settings.chatModel,
       );
+      final fetched =
+          await widget.geminiService.fetchAvailableModels(widget.settings.apiKey);
       if (!mounted) return;
       setState(() {
         _testing = false;
+        if (fetched.isNotEmpty) _liveModels = fetched;
         _testStatus = 'सफलतापूर्वक जुड़ गया! Gemini AI तैयार है ✅';
       });
     } catch (e) {
@@ -216,39 +244,93 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'AI Model & Preferences',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'AI Model & Preferences',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: _loadingModels ? null : _loadLiveModels,
+                            icon: _loadingModels
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.refresh_rounded, size: 18),
+                            label: const Text('Live Models'),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        value: widget.settings.chatModel,
-                        decoration: const InputDecoration(
-                          labelText: 'Gemini Chat Model',
-                        ),
-                        items: AppConstants.availableChatModels
-                            .map((m) =>
-                                DropdownMenuItem(value: m, child: Text(m)))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) widget.settings.setChatModel(v);
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        value: widget.settings.imageModel,
-                        decoration: const InputDecoration(
-                          labelText: 'Gemini AI Image Edit Model',
-                        ),
-                        items: AppConstants.availableImageModels
-                            .map((m) =>
-                                DropdownMenuItem(value: m, child: Text(m)))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) widget.settings.setImageModel(v);
+                      Builder(
+                        builder: (_) {
+                          final chatOptions = <String>{
+                            widget.settings.chatModel,
+                            ...AppConstants.availableChatModels,
+                            ..._liveModels,
+                          }.toList();
+                          final imageOptions = <String>{
+                            widget.settings.imageModel,
+                            ...AppConstants.availableImageModels,
+                            ..._liveModels.where(
+                              (m) =>
+                                  m.contains('image') || m.contains('banana'),
+                            ),
+                          }.toList();
+                          return Column(
+                            children: [
+                              DropdownButtonFormField<String>(
+                                value: widget.settings.chatModel,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Gemini Chat Model',
+                                ),
+                                items: chatOptions
+                                    .map((m) => DropdownMenuItem(
+                                          value: m,
+                                          child: Text(
+                                            m,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ))
+                                    .toList(),
+                                onChanged: (v) {
+                                  if (v != null) widget.settings.setChatModel(v);
+                                },
+                              ),
+                              const SizedBox(height: 12),
+                              DropdownButtonFormField<String>(
+                                value: widget.settings.imageModel,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Gemini AI Image Edit Model',
+                                ),
+                                items: imageOptions
+                                    .map((m) => DropdownMenuItem(
+                                          value: m,
+                                          child: Text(
+                                            m,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ))
+                                    .toList(),
+                                onChanged: (v) {
+                                  if (v != null) {
+                                    widget.settings.setImageModel(v);
+                                  }
+                                },
+                              ),
+                            ],
+                          );
                         },
                       ),
                       const SizedBox(height: 14),
@@ -258,18 +340,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 6),
                       SegmentedButton<ReplyLengthMode>(
+                        showSelectedIcon: false,
                         segments: const [
                           ButtonSegment(
                             value: ReplyLengthMode.auto,
-                            label: Text('Auto'),
+                            label: Text('Auto', maxLines: 1, softWrap: false),
                           ),
                           ButtonSegment(
                             value: ReplyLengthMode.concise,
-                            label: Text('Short'),
+                            label: Text('Short', maxLines: 1, softWrap: false),
                           ),
                           ButtonSegment(
                             value: ReplyLengthMode.detailed,
-                            label: Text('Detailed'),
+                            label:
+                                Text('Detailed', maxLines: 1, softWrap: false),
                           ),
                         ],
                         selected: {widget.settings.replyMode},

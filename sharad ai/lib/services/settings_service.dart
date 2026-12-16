@@ -38,9 +38,26 @@ class SettingsService extends ChangeNotifier {
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     _apiKey = _prefs?.getString(_kApiKey) ?? '';
-    _chatModel = _prefs?.getString(_kChatModel) ?? AppConstants.defaultChatModel;
-    _imageModel =
-        _prefs?.getString(_kImageModel) ?? AppConstants.defaultImageEditModel;
+    final savedChat = _prefs?.getString(_kChatModel);
+    if (savedChat == null ||
+        savedChat.isEmpty ||
+        savedChat == 'gemini-2.5-flash' ||
+        savedChat == 'gemini-2.0-flash') {
+      _chatModel = AppConstants.defaultChatModel;
+      await _prefs?.setString(_kChatModel, _chatModel);
+    } else {
+      _chatModel = savedChat;
+    }
+
+    final savedImage = _prefs?.getString(_kImageModel);
+    if (savedImage == null ||
+        savedImage.isEmpty ||
+        savedImage == 'gemini-2.5-flash-image') {
+      _imageModel = AppConstants.defaultImageEditModel;
+      await _prefs?.setString(_kImageModel, _imageModel);
+    } else {
+      _imageModel = savedImage;
+    }
 
     final replyIndex = _prefs?.getInt(_kReplyMode) ?? 0;
     _replyMode = ReplyLengthMode.values[
