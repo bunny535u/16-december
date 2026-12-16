@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -40,8 +43,23 @@ jobs:
       - name: Build Android APK (release)
         run: flutter build apk --release
 
-      - name: Upload Sharad AI APK
+      - name: Prepare APK asset
+        run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Sharad-AI-v1.0.0.apk
+
+      - name: Upload Sharad AI APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: sharad-ai-release-apk
-          path: "sharad ai/build/app/outputs/flutter-apk/app-release.apk"
+          path: "sharad ai/build/app/outputs/flutter-apk/Sharad-AI-v1.0.0.apk"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 build/app/outputs/flutter-apk/Sharad-AI-v1.0.0.apk --clobber
+          else
+            gh release create v1.0.0 build/app/outputs/flutter-apk/Sharad-AI-v1.0.0.apk \
+              --title "Sharad AI v1.0.0 — Pandit Rakesh Sharma (Lala Mama) Edition" \
+              --notes "Sharad AI Android APK crafted by Sharad (Shahdol, MP) and dedicated to Pandit Rakesh Sharma (Lala Mama), Khamraudh, Kotma (MP)."
+          fi
